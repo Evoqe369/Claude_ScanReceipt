@@ -1,0 +1,13 @@
+# XcodeGen が生成するプロジェクト(project.yml から毎回作り直す)
+*.xcodeproj/
+*.xcworkspace/
+
+# ビルド成果物
+build/
+dist/
+DerivedData/
+*.ipa
+
+# macOS / Xcode のユーザー固有ファイル
+.DS_Store
+xcuserdata/

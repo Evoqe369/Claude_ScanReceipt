@@ -1,0 +1,74 @@
+# ReceiptScanner を GitHub の macOS ランナーで「署名なし」でビルドし、
+# Sideloadly などで再署名して iPhone に入れるための .ipa を成果物として出力する。
+#
+# 実行タイミング:
+#   - main ブランチへの push
+#   - GitHub の Actions タブから手動実行(workflow_dispatch)
+#
+# 出力:
+#   Actions の実行結果ページの Artifacts に「ReceiptScanner-unsigned-ipa」が出る。
+#   ダウンロードした zip の中に ReceiptScanner-unsigned.ipa が入っている。
+
+name: Build iOS (unsigned)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (unsigned, device)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ReceiptScanner.xcodeproj \
+            -target ReceiptScanner \
+            -configuration Release \
+            -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package .ipa
+        run: |
+          set -e
+          APP="build/Release-iphoneos/ReceiptScanner.app"
+          if [ ! -d "$APP" ]; then
+            echo "ビルド結果の .app が見つかりません: $APP"
+            find build -maxdepth 3 -name "*.app" -print
+            exit 1
+          fi
+          mkdir -p dist/Payload
+          cp -R "$APP" dist/Payload/
+          cd dist
+          zip -qry ReceiptScanner-unsigned.ipa Payload
+          ls -l ReceiptScanner-unsigned.ipa
+
+      - name: Upload .ipa
+        uses: actions/upload-artifact@v7
+        with:
+          name: ReceiptScanner-unsigned-ipa
+          path: dist/ReceiptScanner-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
