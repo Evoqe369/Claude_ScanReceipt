@@ -14,6 +14,11 @@ struct ResultView: View {
     @State private var isProcessing = false
     @State private var showEditor = false
     @State private var showSavedToast = false
+    @State private var savedInfo: PhotoSaver.SavedInfo?
+    @State private var isSaving = false
+
+    @AppStorage(SaveSettingsKey.jpegQuality) private var jpegQuality = JPEGQuality.defaultValue
+    @AppStorage(SaveSettingsKey.resolution) private var resolution = SaveResolution.defaultValue
     @State private var errorMessage: String?
 
     init(document: ScanDocument) {
@@ -36,6 +41,26 @@ struct ResultView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 16) {
+                // 上段: 範囲と向きの調整
+                HStack(spacing: 12) {
+                    Button {
+                        showEditor = true
+                    } label: {
+                        Label("四隅を調整", systemImage: "crop")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button {
+                        rotation = (rotation + 1) % 4
+                    } label: {
+                        Label("回転", systemImage: "rotate.right")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(.horizontal)
+
                 if !wasDetected {
                     Label("レシートを自動検出できませんでした。「四隅を調整」で範囲を指定してください。",
                           systemImage: "exclamationmark.triangle.fill")
@@ -63,22 +88,29 @@ struct ResultView: View {
                 Toggle("文字をくっきり補正", isOn: $enhance)
                     .padding(.horizontal)
 
-                HStack(spacing: 12) {
-                    Button {
-                        showEditor = true
-                    } label: {
-                        Label("四隅を調整", systemImage: "crop")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
+                // 下段: 再撮影と保存
+                VStack(spacing: 8) {
+                    Text("保存設定: 画質 \(jpegQuality.label) / 解像度 \(resolution.label)")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
 
-                    Button {
-                        rotation = (rotation + 1) % 4
-                    } label: {
-                        Label("回転", systemImage: "rotate.right")
-                            .frame(maxWidth: .infinity)
+                    HStack(spacing: 12) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Label("再撮影", systemImage: "camera")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+
+                        Button(action: save) {
+                            Label("保存", systemImage: "square.and.arrow.down")
+                                .frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(corrected == nil || isProcessing || isSaving)
                     }
-                    .buttonStyle(.bordered)
+                    .controlSize(.large)
                 }
                 .padding(.horizontal)
             }
@@ -86,10 +118,7 @@ struct ResultView: View {
             .navigationTitle("補正結果")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("再撮影") { dismiss() }
-                }
-                ToolbarItemGroup(placement: .primaryAction) {
+                ToolbarItem(placement: .primaryAction) {
                     if let corrected {
                         ShareLink(
                             item: Image(uiImage: corrected),
@@ -98,8 +127,6 @@ struct ResultView: View {
                             Image(systemName: "square.and.arrow.up")
                         }
                     }
-                    Button("保存", action: save)
-                        .disabled(corrected == nil || isProcessing)
                 }
             }
         }
@@ -119,11 +146,12 @@ struct ResultView: View {
         }
         .overlay(alignment: .bottom) {
             if showSavedToast {
-                Label("写真に保存しました", systemImage: "checkmark.circle.fill")
+                Label(savedMessage, systemImage: "checkmark.circle.fill")
+                    .font(.footnote)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())
-                    .padding(.bottom, 32)
+                    .padding(.bottom, 120)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -151,15 +179,30 @@ struct ResultView: View {
         }
     }
 
+    /// 保存完了の表示文。実際に保存した大きさとファイルサイズを添える。
+    private var savedMessage: String {
+        guard let info = savedInfo else { return "写真に保存しました" }
+        let megabytes = Double(info.byteCount) / 1_048_576
+        let size = megabytes >= 1
+            ? String(format: "%.1f MB", megabytes)
+            : String(format: "%.0f KB", Double(info.byteCount) / 1024)
+        return "写真に保存しました(\(info.pixelWidth)×\(info.pixelHeight) / \(size))"
+    }
+
     private func save() {
-        guard let corrected else { return }
+        guard let corrected, !isSaving else { return }
+        let quality = jpegQuality
+        let targetResolution = resolution
+        isSaving = true
         Task {
             do {
-                try await PhotoSaver.save(corrected)
+                savedInfo = try await PhotoSaver.save(corrected, quality: quality, resolution: targetResolution)
+                isSaving = false
                 showSavedToast = true
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
                 showSavedToast = false
             } catch {
+                isSaving = false
                 errorMessage = error.localizedDescription
             }
         }

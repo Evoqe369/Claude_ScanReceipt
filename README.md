@@ -1,6 +1,6 @@
-# ReceiptScanner v002
+# ReceiptScanner v003
 
-iPhone 用レシートスキャンアプリ(SwiftUI)。
+iPhone 用レシートスキャンアプリ(SwiftUI)。ホーム画面での表示名は「ScanReceipt」です。
 カメラでレシートを撮影すると、レシート部分だけを検出して切り出し、台形歪みを補正します。
 
 ## 機能
@@ -11,7 +11,8 @@ iPhone 用レシートスキャンアプリ(SwiftUI)。
 - **クロップ + 歪み補正**: Core Image の `CIPerspectiveCorrection` で四隅を基準に台形補正して切り出し
 - **手動調整**: 自動検出に失敗した場合や微調整したい場合は、四隅をドラッグして範囲を指定
 - **補正オプション**: 文字をくっきりさせる書類向け強調(`CIDocumentEnhancer`)、90° 回転
-- **保存 / 共有**: 写真アプリへ保存(追加のみの権限)、共有シート
+- **保存 / 共有**: 写真アプリへ JPEG で保存(追加のみの権限)、共有シート
+- **保存の設定**: 撮影画面の歯車ボタンから、JPEG の画質(最高 / 普通 / 低い)と解像度(最高 / 標準 / 軽量)を選択。設定は次回起動後も保持
 - **写真ライブラリから読み込み**: 既存の写真に対しても同じ処理を実行
 - ライト(トーチ)の ON/OFF
 
@@ -24,7 +25,7 @@ iPhone 用レシートスキャンアプリ(SwiftUI)。
 ## フォルダ構成
 
 ```
-ReceiptScanner_v002/
+ReceiptScanner_v003/
 ├── .github/workflows/
 │   └── build-ios.yml           GitHub Actions で署名なし .ipa をビルド(v002 で追加)
 ├── .gitignore                  生成物を Git に含めない設定(v002 で追加)
@@ -44,9 +45,11 @@ ReceiptScanner_v002/
     │   ├── Quad.swift                四隅(正規化座標・左上原点)と座標変換
     │   ├── ReceiptDetector.swift     Vision によるレシート検出
     │   ├── PerspectiveCorrector.swift Core Image による切り出し・歪み補正・強調
-    │   └── PhotoSaver.swift          写真アプリへの保存
+    │   ├── PhotoSaver.swift          指定の画質・解像度で JPEG にして写真アプリへ保存
+    │   └── SaveSettings.swift        保存設定(画質・解像度)の定義(v003 で追加)
     └── Views/
         ├── ScanView.swift            撮影画面
+        ├── SaveSettingsView.swift    保存の設定画面(v003 で追加)
         ├── QuadOverlayView.swift     プレビュー上の検出枠
         ├── ResultView.swift          補正結果の表示・保存・共有
         └── CropEditorView.swift      四隅の手動調整
@@ -65,7 +68,7 @@ ReceiptScanner_v002/
 2. このフォルダで Xcode プロジェクトを生成
 
    ```
-   cd ReceiptScanner_v002
+   cd ReceiptScanner_v003
    xcodegen generate
    ```
 
@@ -94,7 +97,7 @@ Windows では Xcode が動かないため、GitHub が用意する macOS 環境
 
 ### 1. GitHub にリポジトリを作ってアップロード
 
-- この `ReceiptScanner_v002` フォルダの**中身**を、リポジトリの一番上の階層に置きます。
+- この `ReceiptScanner_v003` フォルダの**中身**を、リポジトリの一番上の階層に置きます。
   `.github` フォルダがリポジトリ直下にないと、ビルドは動きません。
 - ブランチ名は `main` にします。`main` への push で自動的にビルドが始まります。
 - 公開リポジトリならビルドは無料です。非公開リポジトリでは毎月の無料枠を消費します。
@@ -110,7 +113,7 @@ Windows では Xcode が動かないため、GitHub が用意する macOS 環境
 
 ### 3. Sideloadly で iPhone に入れる
 
-1. Windows に Apple 公式サイト版の iTunes を入れます。Microsoft Store 版では動きません。
+1. Windows に Apple 公式サイト版の iTunes と iCloud を入れます。Microsoft Store 版が入っている場合は先にアンインストールします(Sideloadly 公式サイトの案内)。
 2. Sideloadly を公式サイト(https://sideloadly.io)から入手してインストールします。
 3. iPhone を USB で接続し、Sideloadly に `.ipa` をドラッグします。
 4. Apple ID を入力して Start を押します。普段使いとは別の Apple ID の利用を推奨します。
@@ -137,8 +140,8 @@ Core Image(左下原点)への変換は、それぞれ `Quad.init(observation:)`
 
 ## 状態
 
-- **未検証**: コンパイル、GitHub Actions でのビルド、実機での動作は、いずれもまだ確認していません。
-- 確認済みなのは、Swift ファイルの括弧の対応と、YAML・Info.plist の書式が正しく読み込めることだけです。
+- **v002**: GitHub Actions でのビルド成功と、実機(iPhone)へのインストール・起動を確認済み(2026-12-11)。
+- **v003**: 下の「バージョン」の表を参照してください。
 
 ## 既知の制限 / 今後の候補
 
@@ -151,14 +154,31 @@ Core Image(左下原点)への変換は、それぞれ `Quad.init(observation:)`
 | 版 | 状態 | 内容 |
 |---|---|---|
 | v001 | 未検証 | 初版。撮影・検出・クロップ・歪み補正・手動調整・保存・共有 |
-| v002 | 未検証 | GitHub Actions のビルド定義と .gitignore を追加。Swift バージョン指定と端末要件を修正 |
+| v002 | 実機で起動確認済み | GitHub Actions のビルド定義と .gitignore を追加 |
+| v003 | ビルド確認中 | 表示名の変更、補正結果画面のボタン配置変更、保存の設定を追加 |
+
+### v003 の変更内容
+
+- ホーム画面の表示名を「レシートスキャン」から「ScanReceipt」に変更(`Info.plist` の `CFBundleDisplayName`)
+- 補正結果画面のボタン配置を変更
+  - 上: 「四隅を調整」「回転」
+  - 下: 「文字をくっきり補正」、その下に「再撮影」「保存」
+  - 共有ボタンは右上のまま
+- 保存の設定を追加(撮影画面の右下の歯車ボタン)
+  - JPEG の画質: 最高(1.0)/ 普通(0.8)/ 低い(0.5)。数値は `UIImage.jpegData(compressionQuality:)` に渡す値
+  - 解像度: 最高(縮小なし)/ 標準(短い辺 1500 ピクセルまで)/ 軽量(短い辺 1000 ピクセルまで)
+  - 初期値は画質・解像度とも「最高」
+  - 補正結果画面の下に現在の設定を表示。保存後の表示に、保存した大きさとファイルサイズを表示
+- 保存処理を変更。指定の画質の JPEG データを作り、`PHAssetCreationRequest` で写真アプリに追加
+- 共有ボタンから渡す画像には、保存の設定は適用されません(v002 と同じ動作)
+- README の Sideloadly 手順に、iCloud も必要なことを追記
+
+ロールバック先: `ReceiptScanner_v002`
 
 ### v002 の変更内容
 
 - `.github/workflows/build-ios.yml` を追加。macOS 26 ランナーで XcodeGen → 署名なしビルド → .ipa 作成 → 成果物アップロード
 - `.gitignore` を追加
-- `project.yml` の `SWIFT_VERSION` を `5.9` から `5.0` に変更。Xcode のこの設定はメジャー版(4.0 / 4.2 / 5.0 / 6.0)を指定するため 【推測:5.9 のままだとビルドエラーになる可能性】
+- `project.yml` の `SWIFT_VERSION` を `5.9` から `5.0` に変更
 - `Info.plist` の `UIRequiredDeviceCapabilities` を `armv7` から `arm64` に変更。iOS 16 対応の iPhone はすべて 64 ビットのため
 - アプリのソースコード(`Sources/` 以下)は v001 から変更なし
-
-ロールバック先: `ReceiptScanner_v001`

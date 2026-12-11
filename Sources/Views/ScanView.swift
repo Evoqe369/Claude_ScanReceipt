@@ -11,6 +11,7 @@ struct ScanView: View {
     @State private var isImporting = false
     @State private var errorMessage: String?
     @State private var pickerItem: PhotosPickerItem?
+    @State private var showSettings = false
 
     var body: some View {
         ZStack {
@@ -40,6 +41,9 @@ struct ScanView: View {
         .onDisappear { camera.stop() }
         .fullScreenCover(item: $document, onDismiss: { camera.start() }) { doc in
             ResultView(document: doc)
+        }
+        .sheet(isPresented: $showSettings) {
+            SaveSettingsView()
         }
         .onChange(of: pickerItem) { item in
             guard let item else { return }
@@ -92,8 +96,16 @@ struct ScanView: View {
                 Spacer()
                 shutterButton
                 Spacer()
-                // 左右対称にするためのダミー
-                Color.clear.frame(width: 56, height: 56)
+                Button {
+                    showSettings = true
+                } label: {
+                    Image(systemName: "gearshape")
+                        .font(.title2)
+                        .foregroundStyle(.white)
+                        .frame(width: 56, height: 56)
+                        .background(.black.opacity(0.4), in: Circle())
+                }
+                .accessibilityLabel("保存の設定")
             }
             .padding(.horizontal, 32)
             .padding(.bottom, 24)
