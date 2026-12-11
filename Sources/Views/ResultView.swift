@@ -16,7 +16,10 @@ struct ResultView: View {
     @State private var showSavedToast = false
     @State private var savedInfo: PhotoSaver.SavedInfo?
     @State private var isSaving = false
+    /// 10MB 以上になったため、保存するかどうかの確認待ちになっているデータ
+    @State private var oversizeCandidate: PhotoSaver.Encoded?
 
+    @AppStorage(SaveSettingsKey.format) private var saveFormat = SaveFormat.defaultValue
     @AppStorage(SaveSettingsKey.jpegQuality) private var jpegQuality = JPEGQuality.defaultValue
     @AppStorage(SaveSettingsKey.resolution) private var resolution = SaveResolution.defaultValue
     @State private var errorMessage: String?
@@ -90,7 +93,7 @@ struct ResultView: View {
 
                 // 下段: 再撮影と保存
                 VStack(spacing: 8) {
-                    Text("保存設定: 画質 \(jpegQuality.label) / 解像度 \(resolution.label)")
+                    Text(settingsSummary)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
 
@@ -103,8 +106,10 @@ struct ResultView: View {
                         }
                         .buttonStyle(.bordered)
 
-                        Button(action: save) {
-                            Label("保存", systemImage: "square.and.arrow.down")
+                        Button {
+                            save()
+                        } label: {
+                            Label(isSaving ? "保存中…" : "保存", systemImage: "square.and.arrow.down")
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.borderedProminent)
@@ -113,6 +118,20 @@ struct ResultView: View {
                     .controlSize(.large)
                 }
                 .padding(.horizontal)
+                .alert("ファイルサイズが 10MB 以上です",
+                       isPresented: Binding(
+                           get: { oversizeCandidate != nil },
+                           set: { if !$0 { oversizeCandidate = nil } }
+                       ),
+                       presenting: oversizeCandidate) { candidate in
+                    if candidate.info.format == .png {
+                        Button("JPEG で保存") { save(formatOverride: .jpeg) }
+                    }
+                    Button("このまま保存") { commit(candidate) }
+                    Button("キャンセル", role: .cancel) {}
+                } message: { candidate in
+                    Text(oversizeMessage(for: candidate.info))
+                }
             }
             .padding(.vertical)
             .navigationTitle("補正結果")
@@ -179,32 +198,83 @@ struct ResultView: View {
         }
     }
 
-    /// 保存完了の表示文。実際に保存した大きさとファイルサイズを添える。
-    private var savedMessage: String {
-        guard let info = savedInfo else { return "写真に保存しました" }
-        let megabytes = Double(info.byteCount) / 1_048_576
-        let size = megabytes >= 1
-            ? String(format: "%.1f MB", megabytes)
-            : String(format: "%.0f KB", Double(info.byteCount) / 1024)
-        return "写真に保存しました(\(info.pixelWidth)×\(info.pixelHeight) / \(size))"
+    /// 画面下に表示する現在の保存設定
+    private var settingsSummary: String {
+        switch saveFormat {
+        case .jpeg:
+            return "保存設定: JPEG・画質 \(jpegQuality.label) / 解像度 \(resolution.label)"
+        case .png:
+            return "保存設定: PNG / 解像度 \(resolution.label)"
+        }
     }
 
-    private func save() {
+    /// 保存完了の表示文。実際に保存した形式・大きさ・ファイルサイズを添える。
+    private var savedMessage: String {
+        guard let info = savedInfo else { return "写真に保存しました" }
+        return "写真に保存しました(\(info.format.label) \(info.pixelWidth)×\(info.pixelHeight) / \(SaveLimits.sizeText(info.byteCount)))"
+    }
+
+    private func oversizeMessage(for info: PhotoSaver.SavedInfo) -> String {
+        var text = "保存するファイルは \(SaveLimits.sizeText(info.byteCount))(\(info.format.label)、\(info.pixelWidth)×\(info.pixelHeight))です。"
+        text += "freee 会計の文字の読み取り(OCR)は 10MB 未満のファイルが対象です。"
+        switch info.format {
+        case .png:
+            text += "JPEG にするか、保存の設定で解像度を下げると小さくなります。"
+        case .jpeg:
+            text += "保存の設定で画質か解像度を下げると小さくなります。"
+        }
+        return text
+    }
+
+    /// 設定に従ってファイルデータを作り、10MB 未満ならそのまま保存する。10MB 以上なら確認を出す。
+    private func save(formatOverride: SaveFormat? = nil) {
         guard let corrected, !isSaving else { return }
+        let format = formatOverride ?? saveFormat
         let quality = jpegQuality
         let targetResolution = resolution
         isSaving = true
         Task {
             do {
-                savedInfo = try await PhotoSaver.save(corrected, quality: quality, resolution: targetResolution)
-                isSaving = false
-                showSavedToast = true
-                try? await Task.sleep(nanoseconds: 2_500_000_000)
-                showSavedToast = false
+                let encoded = try await PhotoSaver.encode(corrected,
+                                                          format: format,
+                                                          quality: quality,
+                                                          resolution: targetResolution)
+                if encoded.info.byteCount >= SaveLimits.ocrMaxBytes {
+                    isSaving = false
+                    oversizeCandidate = encoded
+                    return
+                }
+                try await PhotoSaver.save(encoded)
+                finishSaving(encoded.info)
             } catch {
                 isSaving = false
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    /// 確認済みのデータをそのまま保存する
+    private func commit(_ encoded: PhotoSaver.Encoded) {
+        guard !isSaving else { return }
+        isSaving = true
+        Task {
+            do {
+                try await PhotoSaver.save(encoded)
+                finishSaving(encoded.info)
+            } catch {
+                isSaving = false
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func finishSaving(_ info: PhotoSaver.SavedInfo) {
+        savedInfo = info
+        isSaving = false
+        showSavedToast = true
+        Task {
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            showSavedToast = false
         }
     }
 }

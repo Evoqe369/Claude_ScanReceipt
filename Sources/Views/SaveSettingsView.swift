@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// 保存するファイルの設定(JPEG の画質と解像度)。撮影画面の歯車ボタンから開く。
+/// 保存するファイルの設定(形式、JPEG の画質、解像度)。撮影画面の歯車ボタンから開く。
 struct SaveSettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
+    @AppStorage(SaveSettingsKey.format) private var format = SaveFormat.defaultValue
     @AppStorage(SaveSettingsKey.jpegQuality) private var jpegQuality = JPEGQuality.defaultValue
     @AppStorage(SaveSettingsKey.resolution) private var resolution = SaveResolution.defaultValue
 
@@ -11,16 +12,31 @@ struct SaveSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("JPEG の画質", selection: $jpegQuality) {
-                        ForEach(JPEGQuality.allCases) { item in
+                    Picker("ファイル形式", selection: $format) {
+                        ForEach(SaveFormat.allCases) { item in
                             Text(item.label).tag(item)
                         }
                     }
                     .pickerStyle(.segmented)
                 } header: {
-                    Text("JPEG の画質")
+                    Text("ファイル形式")
                 } footer: {
-                    Text(jpegQuality.detail)
+                    Text(format.detail)
+                }
+
+                if format == .jpeg {
+                    Section {
+                        Picker("JPEG の画質", selection: $jpegQuality) {
+                            ForEach(JPEGQuality.allCases) { item in
+                                Text(item.label).tag(item)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    } header: {
+                        Text("JPEG の画質")
+                    } footer: {
+                        Text(jpegQuality.detail)
+                    }
                 }
 
                 Section {
@@ -34,6 +50,12 @@ struct SaveSettingsView: View {
                     Text("解像度")
                 } footer: {
                     Text(resolution.detail)
+                }
+
+                Section {
+                    Text("保存するファイルが \(SaveLimits.sizeText(SaveLimits.ocrMaxBytes)) 以上になる場合は、保存の前に確認を表示します。freee 会計の文字の読み取り(OCR)は 10MB 未満のファイルが対象のためです。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
             .navigationTitle("保存の設定")

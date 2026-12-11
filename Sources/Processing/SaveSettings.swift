@@ -1,6 +1,47 @@
 import CoreGraphics
 import Foundation
 
+/// 保存するファイルの形式
+enum SaveFormat: String, CaseIterable, Identifiable {
+    case jpeg
+    case png
+
+    static let defaultValue: SaveFormat = .jpeg
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .jpeg: return "JPEG"
+        case .png: return "PNG"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .jpeg:
+            return "ファイルサイズを小さくできます。画質は下の設定で選びます。"
+        case .png:
+            return "圧縮による劣化がありません。ファイルサイズは JPEG より大きくなります。"
+        }
+    }
+}
+
+/// 保存時にファイルサイズを確認する基準
+enum SaveLimits {
+    /// freee 会計の OCR(文字の読み取り)は 1 ファイル 10MB 未満が対象。
+    /// 10MB の定義(1000 単位か 1024 単位か)は公開されていないため、小さい方の 10,000,000 バイトを使う。
+    static let ocrMaxBytes = 10_000_000
+
+    /// 表示用のファイルサイズ文字列(1MB = 1,000,000 バイト)
+    static func sizeText(_ byteCount: Int) -> String {
+        let megabytes = Double(byteCount) / 1_000_000
+        return megabytes >= 1
+            ? String(format: "%.1f MB", megabytes)
+            : String(format: "%.0f KB", Double(byteCount) / 1_000)
+    }
+}
+
 /// 保存する JPEG の画質
 enum JPEGQuality: String, CaseIterable, Identifiable {
     case high
@@ -76,6 +117,7 @@ enum SaveResolution: String, CaseIterable, Identifiable {
 
 /// UserDefaults(@AppStorage)のキー
 enum SaveSettingsKey {
+    static let format = "saveFormat"
     static let jpegQuality = "saveJPEGQuality"
     static let resolution = "saveResolution"
 }
