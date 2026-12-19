@@ -13,6 +13,8 @@ struct ScanView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var showSettings = false
 
+    @AppStorage(SaveSettingsKey.shutterSound) private var shutterSound = ShutterSound.defaultValue
+
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -105,7 +107,7 @@ struct ScanView: View {
                         .frame(width: 56, height: 56)
                         .background(.black.opacity(0.4), in: Circle())
                 }
-                .accessibilityLabel("保存の設定")
+                .accessibilityLabel("設定")
             }
             .padding(.horizontal, 32)
             .padding(.bottom, 24)
@@ -159,7 +161,12 @@ struct ScanView: View {
     private func capture() {
         guard !isCapturing else { return }
         isCapturing = true
-        camera.capturePhoto { result in
+        let silent = shutterSound == .silent
+        if silent {
+            // 音が鳴らない代わりに、振動で撮影したことを伝える
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        }
+        camera.capturePhoto(silent: silent) { result in
             switch result {
             case .success(let image):
                 process(image)

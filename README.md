@@ -1,4 +1,4 @@
-# ReceiptScanner v004
+# ReceiptScanner v005
 
 iPhone 用レシートスキャンアプリ(SwiftUI)。ホーム画面での表示名は「ScanReceipt」です。
 カメラでレシートを撮影すると、レシート部分だけを検出して切り出し、台形歪みを補正します。
@@ -12,6 +12,7 @@ iPhone 用レシートスキャンアプリ(SwiftUI)。ホーム画面での表�
 - **手動調整**: 自動検出に失敗した場合や微調整したい場合は、四隅をドラッグして範囲を指定
 - **補正オプション**: 文字をくっきりさせる書類向け強調(`CIDocumentEnhancer`)、90° 回転
 - **保存 / 共有**: 写真アプリへ JPEG または PNG で保存(追加のみの権限)、共有シート
+- **シャッター音の設定**: 撮影画面の歯車ボタンから、シャッター音の「あり / なし」を選択(初期値は「あり」)
 - **保存の設定**: 撮影画面の歯車ボタンから、ファイル形式(JPEG / PNG)、JPEG の画質(最高 / 普通 / 低い)、解像度(最高 / 標準 / 軽量)を選択。設定は次回起動後も保持
 - **10MB の確認**: 保存するファイルが 10MB 以上になる場合は、保存の前に確認を表示(freee 会計の OCR が 10MB 未満を対象としているため)
 - **写真ライブラリから読み込み**: 既存の写真に対しても同じ処理を実行
@@ -26,7 +27,7 @@ iPhone 用レシートスキャンアプリ(SwiftUI)。ホーム画面での表�
 ## フォルダ構成
 
 ```
-ReceiptScanner_v004/
+ReceiptScanner_v005/
 ├── .github/workflows/
 │   └── build-ios.yml           GitHub Actions で署名なし .ipa をビルド(v002 で追加)
 ├── .gitignore                  生成物を Git に含めない設定(v002 で追加)
@@ -47,10 +48,10 @@ ReceiptScanner_v004/
     │   ├── ReceiptDetector.swift     Vision によるレシート検出
     │   ├── PerspectiveCorrector.swift Core Image による切り出し・歪み補正・強調
     │   ├── PhotoSaver.swift          指定の形式・画質・解像度のファイルにして写真アプリへ保存
-    │   └── SaveSettings.swift        保存設定(形式・画質・解像度)と 10MB の基準(v003 で追加)
+    │   └── SaveSettings.swift        シャッター音と保存の設定(形式・画質・解像度)、10MB の基準(v003 で追加)
     └── Views/
         ├── ScanView.swift            撮影画面
-        ├── SaveSettingsView.swift    保存の設定画面(v003 で追加)
+        ├── SaveSettingsView.swift    設定画面(v003 で追加)
         ├── QuadOverlayView.swift     プレビュー上の検出枠
         ├── ResultView.swift          補正結果の表示・保存・共有
         └── CropEditorView.swift      四隅の手動調整
@@ -69,7 +70,7 @@ ReceiptScanner_v004/
 2. このフォルダで Xcode プロジェクトを生成
 
    ```
-   cd ReceiptScanner_v004
+   cd ReceiptScanner_v005
    xcodegen generate
    ```
 
@@ -98,7 +99,7 @@ Windows では Xcode が動かないため、GitHub が用意する macOS 環境
 
 ### 1. GitHub にリポジトリを作ってアップロード
 
-- この `ReceiptScanner_v004` フォルダの**中身**を、リポジトリの一番上の階層に置きます。
+- この `ReceiptScanner_v005` フォルダの**中身**を、リポジトリの一番上の階層に置きます。
   `.github` フォルダがリポジトリ直下にないと、ビルドは動きません。
 - ブランチ名は `main` にします。`main` への push で自動的にビルドが始まります。
 - 公開リポジトリならビルドは無料です。非公開リポジトリでは毎月の無料枠を消費します。
@@ -130,7 +131,8 @@ Actions の実行結果ページで、失敗したステップ(赤い×)のロ�
 
 1. `CameraManager` が映像フレームを 3 フレームごとに `ReceiptDetector` へ渡し、四隅を `liveQuad` として公開。
    `QuadOverlayView` が resizeAspectFill の表示倍率に合わせて枠を描く
-2. シャッターで `AVCapturePhotoOutput` から静止画を取得し、EXIF の向きを適用した `CIImage` にする
+2. シャッターで `AVCapturePhotoOutput` から静止画を取得し、EXIF の向きを適用した `CIImage` にする。
+   シャッター音「なし」で、標準のシャッター音を消せない端末では、代わりに映像フレームを 1 枚取り出す
 3. その静止画に対して再度 `ReceiptDetector.detect` を実行し、`ScanDocument` として `ResultView` へ渡す
 4. `PerspectiveCorrector.correct` が四隅(左上原点・正規化)を Core Image 座標(左下原点・ピクセル)へ変換して
    `CIPerspectiveCorrection` を適用。オプションで `CIDocumentEnhancer` と回転を適用
@@ -157,7 +159,26 @@ Core Image(左下原点)への変換は、それぞれ `Quad.init(observation:)`
 | v001 | 未検証 | 初版。撮影・検出・クロップ・歪み補正・手動調整・保存・共有 |
 | v002 | 実機で起動確認済み | GitHub Actions のビルド定義と .gitignore を追加 |
 | v003 | ビルド成功(2026-12-11)、実機は未確認 | 表示名の変更、補正結果画面のボタン配置変更、保存の設定を追加 |
-| v004 | ビルド結果は GitHub Actions を参照、実機は未確認 | PNG 保存と、10MB 以上のときの確認を追加 |
+| v004 | ビルド成功(2026-12-19)、実機は未確認 | PNG 保存と、10MB 以上のときの確認を追加 |
+| v005 | ビルド結果は GitHub Actions を参照、実機は未確認 | シャッター音の「あり / なし」を追加 |
+
+### v005 の変更内容
+
+- 設定画面に「シャッター音」(あり / なし)を追加。初期値は「あり」で、v004 までと同じ動作
+- 「なし」を選んだときの撮影方法は、端末によって次のどちらかになる
+  - 標準のシャッター音を消せる端末: 音だけを止めて、これまでと同じ画質で撮影
+    (`AVCapturePhotoOutput.isShutterSoundSuppressionSupported` が true の場合。iOS 18 以降)
+  - 消せない端末: 写真の撮影を行わず、プレビュー用の映像フレームを 1 枚取り出して使う。
+    解像度は「あり」より下がる。実際の大きさは、保存完了の表示で確認できる
+- 「なし」のときは、撮影の合図として本体を短く振動させる
+- 標準のシャッター音の**音量**を変える設定は付けていない。アプリから音量を指定する公開 API が見つからなかったため
+- 設定画面の題名を「保存の設定」から「設定」に変更
+- 根拠(Apple Developer Documentation):
+  - `isShutterSoundSuppressionSupported`: iOS では、シャッター音を無効にできない法域を除いて true
+  - `isShutterSoundSuppressionEnabled`: 対応していない状態で true にして撮影すると例外になる
+- 【未確認】日本で販売された iPhone でどちらの撮影方法になるか、映像フレームの解像度が何ピクセルかは、実機で確認していない
+
+ロールバック先: `ReceiptScanner_v004`(実機で確認済みの版は `ReceiptScanner_v002`)
 
 ### v004 の変更内容
 

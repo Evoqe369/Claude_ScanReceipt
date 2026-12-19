@@ -6,6 +6,7 @@ import UIKit
 /// AVFoundation のセッション管理。
 /// - プレビュー用の映像フレームからレシートの四隅をリアルタイム検出して `liveQuad` に流す
 /// - シャッターで静止画を撮影し、EXIF の向きを適用済みの CIImage として返す
+/// - シャッター音なしの設定では、音を止めて撮影するか、映像フレームを静止画の代わりに返す
 final class CameraManager: NSObject, ObservableObject {
 
     enum Status: Equatable {
@@ -38,6 +39,11 @@ final class CameraManager: NSObject, ObservableObject {
     private var missCount = 0
 
     private var photoCompletion: ((Result<CIImage, Error>) -> Void)?
+
+    /// 映像フレームからの取り出し待ち(シャッター音なしの撮影)。videoQueue 上でのみ読み書きする
+    private var frameCompletion: ((Result<CIImage, Error>) -> Void)?
+    /// 取り出し待ちの通し番号。古いタイムアウトが新しい要求を取り消さないようにする。videoQueue 上でのみ読み書きする
+    private var frameRequestID = 0
 
     // MARK: - 開始 / 停止
 
@@ -175,7 +181,11 @@ final class CameraManager: NSObject, ObservableObject {
     // MARK: - 撮影
 
     /// 静止画を撮影する。結果は EXIF の向きを適用済みの CIImage。
-    func capturePhoto(completion: @escaping (Result<CIImage, Error>) -> Void) {
+    ///
+    /// `silent` が true のときはシャッター音を鳴らさない。
+    /// - 標準のシャッター音を消せる端末(iOS 18 以降で、消音が認められている地域)では、音だけを止めて通常どおり撮影する
+    /// - 消せない端末では、プレビュー用の映像フレームを 1 枚取り出して静止画の代わりにする(解像度は下がる)
+    func capturePhoto(silent: Bool = false, completion: @escaping (Result<CIImage, Error>) -> Void) {
         sessionQueue.async { [weak self] in
             guard let self else { return }
             guard self.session.isRunning else {
@@ -184,11 +194,45 @@ final class CameraManager: NSObject, ObservableObject {
                 }
                 return
             }
+            if silent && !self.canSuppressShutterSound {
+                self.captureVideoFrame(completion: completion)
+                return
+            }
             self.photoCompletion = completion
             let settings = AVCapturePhotoSettings()
             settings.photoQualityPrioritization = .quality
             settings.flashMode = .off
+            if silent, #available(iOS 18.0, *) {
+                // canSuppressShutterSound が true のときだけここに来る(false のまま有効にすると例外になる)
+                settings.isShutterSoundSuppressionEnabled = true
+            }
             self.photoOutput.capturePhoto(with: settings, delegate: self)
+        }
+    }
+
+    /// 標準のシャッター音を止められるか。iOS 18 以降で、消音が認められている地域の端末だけ true になる
+    private var canSuppressShutterSound: Bool {
+        if #available(iOS 18.0, *) {
+            return photoOutput.isShutterSoundSuppressionSupported
+        }
+        return false
+    }
+
+    /// 次に届く映像フレームを 1 枚、静止画として返す。写真の撮影を行わないのでシャッター音は鳴らない
+    private func captureVideoFrame(completion: @escaping (Result<CIImage, Error>) -> Void) {
+        videoQueue.async { [weak self] in
+            guard let self else { return }
+            self.frameRequestID += 1
+            let requestID = self.frameRequestID
+            self.frameCompletion = completion
+            // フレームが届かない場合に撮影中のまま止まらないよう、2 秒で打ち切る
+            self.videoQueue.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self,
+                      self.frameRequestID == requestID,
+                      let pending = self.frameCompletion else { return }
+                self.frameCompletion = nil
+                DispatchQueue.main.async { pending(.failure(CameraError.noImageData)) }
+            }
         }
     }
 
@@ -211,6 +255,20 @@ extension CameraManager: AVCaptureVideoDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput,
                        didOutput sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
+        // シャッター音なしの撮影が待っていれば、このフレームを静止画として返す
+        if let completion = frameCompletion,
+           let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) {
+            frameCompletion = nil
+            // バッファはカメラ側で使い回されるので、画素をコピーしてから渡す
+            let source = CIImage(cvPixelBuffer: pixelBuffer)
+            if let cgImage = PerspectiveCorrector.context.createCGImage(source, from: source.extent) {
+                let image = CIImage(cgImage: cgImage)
+                DispatchQueue.main.async { completion(.success(image)) }
+            } else {
+                DispatchQueue.main.async { completion(.failure(CameraError.noImageData)) }
+            }
+        }
+
         frameCounter += 1
         guard frameCounter % detectionInterval == 0,
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }

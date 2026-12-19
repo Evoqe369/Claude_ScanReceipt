@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// 保存するファイルの設定(形式、JPEG の画質、解像度)。撮影画面の歯車ボタンから開く。
+/// シャッター音と、保存するファイルの設定(形式、JPEG の画質、解像度)。撮影画面の歯車ボタンから開く。
 struct SaveSettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
+    @AppStorage(SaveSettingsKey.shutterSound) private var shutterSound = ShutterSound.defaultValue
     @AppStorage(SaveSettingsKey.format) private var format = SaveFormat.defaultValue
     @AppStorage(SaveSettingsKey.jpegQuality) private var jpegQuality = JPEGQuality.defaultValue
     @AppStorage(SaveSettingsKey.resolution) private var resolution = SaveResolution.defaultValue
@@ -11,6 +12,19 @@ struct SaveSettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("シャッター音", selection: $shutterSound) {
+                        ForEach(ShutterSound.allCases) { item in
+                            Text(item.label).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                } header: {
+                    Text("シャッター音")
+                } footer: {
+                    Text(shutterSound.detail + "\n標準のシャッター音の音量は、アプリからは変えられません。")
+                }
+
                 Section {
                     Picker("ファイル形式", selection: $format) {
                         ForEach(SaveFormat.allCases) { item in
@@ -58,7 +72,7 @@ struct SaveSettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("保存の設定")
+            .navigationTitle("設定")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {

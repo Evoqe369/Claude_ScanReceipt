@@ -115,8 +115,37 @@ enum SaveResolution: String, CaseIterable, Identifiable {
     }
 }
 
+/// 撮影時のシャッター音
+enum ShutterSound: String, CaseIterable, Identifiable {
+    /// iPhone 標準のシャッター音が鳴る(`AVCapturePhotoOutput` で撮影)
+    case system
+    /// シャッター音を鳴らさない
+    case silent
+
+    static let defaultValue: ShutterSound = .system
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .system: return "あり"
+        case .silent: return "なし"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .system:
+            return "iPhone 標準のシャッター音が鳴ります。カメラの最高画質で撮影します。"
+        case .silent:
+            return "シャッター音を鳴らしません。お使いの iPhone が標準のシャッター音を消せない場合は、プレビューの映像から画像を取り出すため、「あり」より解像度が下がります。"
+        }
+    }
+}
+
 /// UserDefaults(@AppStorage)のキー
 enum SaveSettingsKey {
+    static let shutterSound = "shutterSound"
     static let format = "saveFormat"
     static let jpegQuality = "saveJPEGQuality"
     static let resolution = "saveResolution"
