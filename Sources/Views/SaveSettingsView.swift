@@ -4,6 +4,9 @@ import SwiftUI
 struct SaveSettingsView: View {
     @Environment(\.dismiss) private var dismiss
 
+    /// シャッター音「なし」のときに、この iPhone で使う撮影方法(撮影画面のカメラから受け取る)
+    let silentMethod: SilentCaptureMethod
+
     @AppStorage(SaveSettingsKey.shutterSound) private var shutterSound = ShutterSound.defaultValue
     @AppStorage(SaveSettingsKey.format) private var format = SaveFormat.defaultValue
     @AppStorage(SaveSettingsKey.jpegQuality) private var jpegQuality = JPEGQuality.defaultValue
@@ -22,7 +25,7 @@ struct SaveSettingsView: View {
                 } header: {
                     Text("シャッター音")
                 } footer: {
-                    Text(shutterSound.detail + "\n標準のシャッター音の音量は、アプリからは変えられません。")
+                    Text(shutterSound.detail(silentMethod: silentMethod) + "\n標準のシャッター音の音量は、アプリからは変えられません。")
                 }
 
                 Section {

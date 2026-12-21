@@ -39,13 +39,19 @@ struct ScanView: View {
                     .foregroundStyle(.white)
             }
         }
-        .onAppear { camera.start() }
+        .onAppear {
+            camera.setSilentPreferred(shutterSound == .silent)
+            camera.start()
+        }
         .onDisappear { camera.stop() }
         .fullScreenCover(item: $document, onDismiss: { camera.start() }) { doc in
             ResultView(document: doc)
         }
         .sheet(isPresented: $showSettings) {
-            SaveSettingsView()
+            SaveSettingsView(silentMethod: camera.silentCaptureMethod)
+        }
+        .onChange(of: shutterSound) { newValue in
+            camera.setSilentPreferred(newValue == .silent)
         }
         .onChange(of: pickerItem) { item in
             guard let item else { return }
