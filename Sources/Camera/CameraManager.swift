@@ -6,7 +6,6 @@ import UIKit
 /// AVFoundation のセッション管理。
 /// - プレビュー用の映像フレームからレシートの四隅をリアルタイム検出して `liveQuad` に流す
 /// - シャッターで静止画を撮影し、EXIF の向きを適用済みの CIImage として返す
-/// - シャッター音なしの設定では、音を止めて撮影するか、Live Photos として撮影する。どちらも写真として撮影するので解像度は変わらない
 final class CameraManager: NSObject, ObservableObject {
 
     enum Status: Equatable {
@@ -22,8 +21,6 @@ final class CameraManager: NSObject, ObservableObject {
     /// 映像フレームのピクセルサイズ(縦向き補正後)。オーバーレイの座標変換に使う
     @Published private(set) var frameSize: CGSize = .zero
     @Published private(set) var isTorchOn = false
-    /// シャッター音「なし」のときに、この端末で使う撮影方法。カメラの準備が終わるまでは .unknown
-    @Published private(set) var silentCaptureMethod: SilentCaptureMethod = .unknown
 
     let session = AVCaptureSession()
 
@@ -42,11 +39,6 @@ final class CameraManager: NSObject, ObservableObject {
 
     private var photoCompletion: ((Result<CIImage, Error>) -> Void)?
 
-    /// 設定でシャッター音「なし」が選ばれているか。sessionQueue 上でのみ読み書きする
-    private var silentPreferred = false
-    /// Live Photos の動画部分を書き出す一時ファイルの名前の先頭。動画は使わないので、書き出しが終わったら消す
-    private static let livePhotoMoviePrefix = "ReceiptScanner-livephoto-"
-
     // MARK: - 開始 / 停止
 
     func start() {
@@ -60,14 +52,8 @@ final class CameraManager: NSObject, ObservableObject {
                 self.sessionQueue.async {
                     if !self.isConfigured {
                         self.configureSession()
-                        if self.isConfigured {
-                            CameraManager.removeLivePhotoMovies()
-                            self.publishSilentCaptureMethod()
-                        }
                     }
                     guard self.isConfigured else { return }
-                    // Live Photos 撮影の切り替えは時間がかかるので、セッションを動かす前に済ませる
-                    self.applyLivePhotoConfiguration()
                     if !self.session.isRunning {
                         self.session.startRunning()
                     }
@@ -189,12 +175,7 @@ final class CameraManager: NSObject, ObservableObject {
     // MARK: - 撮影
 
     /// 静止画を撮影する。結果は EXIF の向きを適用済みの CIImage。
-    ///
-    /// `silent` が true のときは、シャッター音を鳴らさない方法で撮影する。どの方法でも写真として撮影するので解像度は同じ。
-    /// - 標準のシャッター音を消せる端末(iOS 18 以降で、消音が認められている地域)では、音だけを止めて撮影する
-    /// - 消せない端末では Live Photos として撮影し、写真の部分だけを使う(Live Photos の撮影ではシャッター音が鳴らない)
-    /// - どちらも使えない端末では、通常どおり撮影する(音は鳴る)
-    func capturePhoto(silent: Bool = false, completion: @escaping (Result<CIImage, Error>) -> Void) {
+    func capturePhoto(completion: @escaping (Result<CIImage, Error>) -> Void) {
         sessionQueue.async { [weak self] in
             guard let self else { return }
             guard self.session.isRunning else {
@@ -207,79 +188,7 @@ final class CameraManager: NSObject, ObservableObject {
             let settings = AVCapturePhotoSettings()
             settings.photoQualityPrioritization = .quality
             settings.flashMode = .off
-            if silent {
-                if self.canSuppressShutterSound {
-                    // 消音に対応していない端末で有効にすると例外になるので、対応を確認してから指定する
-                    if #available(iOS 18.0, *) {
-                        settings.isShutterSoundSuppressionEnabled = true
-                    }
-                } else if self.photoOutput.isLivePhotoCaptureEnabled {
-                    // 動画の書き出し先を指定すると Live Photos としての撮影になる
-                    settings.livePhotoMovieFileURL = CameraManager.makeLivePhotoMovieURL()
-                }
-            }
             self.photoOutput.capturePhoto(with: settings, delegate: self)
-        }
-    }
-
-    /// 標準のシャッター音を止められるか。iOS 18 以降で、消音が認められている地域の端末だけ true になる
-    private var canSuppressShutterSound: Bool {
-        if #available(iOS 18.0, *) {
-            return photoOutput.isShutterSoundSuppressionSupported
-        }
-        return false
-    }
-
-    // MARK: - シャッター音なしの撮影方法
-
-    /// 設定のシャッター音「なし」が選ばれているかを伝える。
-    /// 標準のシャッター音を消せない端末では、「なし」の間だけ Live Photos 撮影を有効にする。
-    /// 「あり」のときは無効に戻すので、撮影の構成は v004 までと同じになる
-    func setSilentPreferred(_ silent: Bool) {
-        sessionQueue.async { [weak self] in
-            guard let self else { return }
-            self.silentPreferred = silent
-            guard self.isConfigured else { return }
-            self.applyLivePhotoConfiguration()
-        }
-    }
-
-    /// Live Photos 撮影の有効 / 無効を、現在の設定に合わせる。sessionQueue 上で呼ぶ
-    private func applyLivePhotoConfiguration() {
-        let wanted = silentPreferred
-            && !canSuppressShutterSound
-            && photoOutput.isLivePhotoCaptureSupported
-        guard photoOutput.isLivePhotoCaptureEnabled != wanted else { return }
-        session.beginConfiguration()
-        photoOutput.isLivePhotoCaptureEnabled = wanted
-        session.commitConfiguration()
-    }
-
-    /// この端末で使えるシャッター音なしの撮影方法を調べて公開する。sessionQueue 上で呼ぶ
-    private func publishSilentCaptureMethod() {
-        let method: SilentCaptureMethod
-        if canSuppressShutterSound {
-            method = .suppression
-        } else if photoOutput.isLivePhotoCaptureSupported {
-            method = .livePhoto
-        } else {
-            method = .unavailable
-        }
-        DispatchQueue.main.async { self.silentCaptureMethod = method }
-    }
-
-    private static func makeLivePhotoMovieURL() -> URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent(livePhotoMoviePrefix + UUID().uuidString + ".mov")
-    }
-
-    /// 前回までに残った Live Photos の動画ファイルを消す
-    private static func removeLivePhotoMovies() {
-        let fileManager = FileManager.default
-        let directory = fileManager.temporaryDirectory
-        guard let names = try? fileManager.contentsOfDirectory(atPath: directory.path) else { return }
-        for name in names where name.hasPrefix(livePhotoMoviePrefix) {
-            try? fileManager.removeItem(at: directory.appendingPathComponent(name))
         }
     }
 
@@ -353,16 +262,5 @@ extension CameraManager: AVCapturePhotoCaptureDelegate {
             return
         }
         DispatchQueue.main.async { completion?(.success(image)) }
-    }
-
-    /// Live Photos として撮影したときに、動画部分の書き出しが終わると呼ばれる。
-    /// このアプリは写真の部分だけを使うので、動画ファイルはすぐに消す
-    func photoOutput(_ output: AVCapturePhotoOutput,
-                     didFinishProcessingLivePhotoToMovieFileAt outputFileURL: URL,
-                     duration: CMTime,
-                     photoDisplayTime: CMTime,
-                     resolvedSettings: AVCaptureResolvedPhotoSettings,
-                     error: Error?) {
-        try? FileManager.default.removeItem(at: outputFileURL)
     }
 }

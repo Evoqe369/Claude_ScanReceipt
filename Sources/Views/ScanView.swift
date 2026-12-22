@@ -13,8 +13,6 @@ struct ScanView: View {
     @State private var pickerItem: PhotosPickerItem?
     @State private var showSettings = false
 
-    @AppStorage(SaveSettingsKey.shutterSound) private var shutterSound = ShutterSound.defaultValue
-
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
@@ -39,19 +37,13 @@ struct ScanView: View {
                     .foregroundStyle(.white)
             }
         }
-        .onAppear {
-            camera.setSilentPreferred(shutterSound == .silent)
-            camera.start()
-        }
+        .onAppear { camera.start() }
         .onDisappear { camera.stop() }
         .fullScreenCover(item: $document, onDismiss: { camera.start() }) { doc in
             ResultView(document: doc)
         }
         .sheet(isPresented: $showSettings) {
-            SaveSettingsView(silentMethod: camera.silentCaptureMethod)
-        }
-        .onChange(of: shutterSound) { newValue in
-            camera.setSilentPreferred(newValue == .silent)
+            SaveSettingsView()
         }
         .onChange(of: pickerItem) { item in
             guard let item else { return }
@@ -113,7 +105,7 @@ struct ScanView: View {
                         .frame(width: 56, height: 56)
                         .background(.black.opacity(0.4), in: Circle())
                 }
-                .accessibilityLabel("設定")
+                .accessibilityLabel("保存の設定")
             }
             .padding(.horizontal, 32)
             .padding(.bottom, 24)
@@ -167,12 +159,7 @@ struct ScanView: View {
     private func capture() {
         guard !isCapturing else { return }
         isCapturing = true
-        let silent = shutterSound == .silent
-        if silent {
-            // 音が鳴らない代わりに、振動で撮影したことを伝える
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        }
-        camera.capturePhoto(silent: silent) { result in
+        camera.capturePhoto { result in
             switch result {
             case .success(let image):
                 process(image)

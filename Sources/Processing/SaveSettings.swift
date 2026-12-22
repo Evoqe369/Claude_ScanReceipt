@@ -115,64 +115,8 @@ enum SaveResolution: String, CaseIterable, Identifiable {
     }
 }
 
-/// 撮影時のシャッター音
-enum ShutterSound: String, CaseIterable, Identifiable {
-    /// iPhone 標準のシャッター音が鳴る(`AVCapturePhotoOutput` で撮影)
-    case system
-    /// シャッター音を鳴らさない
-    case silent
-
-    static let defaultValue: ShutterSound = .system
-
-    var id: String { rawValue }
-
-    var label: String {
-        switch self {
-        case .system: return "あり"
-        case .silent: return "なし"
-        }
-    }
-
-    /// 設定画面に出す説明。「なし」の説明は、この iPhone で使える撮影方法によって変わる
-    func detail(silentMethod: SilentCaptureMethod) -> String {
-        switch self {
-        case .system:
-            return "iPhone 標準のシャッター音が鳴ります。"
-        case .silent:
-            return silentMethod.detail
-        }
-    }
-}
-
-/// シャッター音「なし」のときに、この iPhone で使う撮影方法。
-/// どの方法でも写真として撮影するので、解像度は「あり」と同じ
-enum SilentCaptureMethod: Equatable {
-    /// カメラの準備が終わっていないので、まだ分からない
-    case unknown
-    /// 標準のシャッター音を止めて撮影する(iOS 18 以降で、消音が認められている地域の端末)
-    case suppression
-    /// Live Photos として撮影し、写真の部分だけを使う
-    case livePhoto
-    /// シャッター音を止める方法がない
-    case unavailable
-
-    var detail: String {
-        switch self {
-        case .unknown:
-            return "カメラの準備が終わると、この iPhone での撮影方法をここに表示します。"
-        case .suppression:
-            return "この iPhone は標準のシャッター音を止められます。音だけを止めて撮影します。画質は「あり」と同じです。"
-        case .livePhoto:
-            return "この iPhone は標準のシャッター音を止められないため、Live Photos として撮影し、写真の部分だけを使います。画質は「あり」と同じです。機種や地域によっては、この方法でも音が鳴ることがあります。"
-        case .unavailable:
-            return "この iPhone では、アプリからシャッター音を止める方法がありません。「なし」を選んでも音が鳴ります。画質は「あり」と同じです。"
-        }
-    }
-}
-
 /// UserDefaults(@AppStorage)のキー
 enum SaveSettingsKey {
-    static let shutterSound = "shutterSound"
     static let format = "saveFormat"
     static let jpegQuality = "saveJPEGQuality"
     static let resolution = "saveResolution"

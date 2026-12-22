@@ -219,9 +219,9 @@ struct ResultView: View {
         text += "freee 会計の文字の読み取り(OCR)は 10MB 未満のファイルが対象です。"
         switch info.format {
         case .png:
-            text += "JPEG にするか、設定で解像度を下げると小さくなります。"
+            text += "JPEG にするか、保存の設定で解像度を下げると小さくなります。"
         case .jpeg:
-            text += "設定で画質か解像度を下げると小さくなります。"
+            text += "保存の設定で画質か解像度を下げると小さくなります。"
         }
         return text
     }
